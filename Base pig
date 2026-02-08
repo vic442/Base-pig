@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+import "@openzeppelin/contracts/access/Ownable.sol";
+
+/**
+ * @title TheFirstPiggy
+ * @dev An on-chain savings protocol for the Base Network.
+ */
+contract BasePiggy is Ownable {
+    struct Piggy {
+        uint256 balance;
+        uint256 targetGoal;
+        uint256 unlockTime;
+        bool isBroken;
+    }
+
+    mapping(address => Piggy) public userPiggies;
+
+    event PiggyCreated(address indexed user, uint256 targetGoal, uint256 unlockTime);
+    event Deposit(address indexed user, uint256 amount);
+    event PiggyBroken(address indexed user, uint256 amount);
+
+    constructor() Ownable(msg.sender) {}
+
+    /**
+     * @notice Create your personal Piggy Bank on Base.
+     */
+    function createPiggy(uint256 _targetGoal, uint256 _lockDuration) external {
+        require(userPiggies[msg.sender].targetGoal == 0, "Piggy already exists");
+        
+        userPiggies[msg.sender] = Piggy({
+            balance: 0,
+            targetGoal: _targetGoal,
+            unlockTime: block.timestamp + _lockDuration,
+            isBroken: false
+        });
+
+        emit PiggyCreated(msg.sender, _targetGoal, block.timestamp + _lockDuration);
+    }
+
+    /**
+     * @notice Deposit ETH into your Piggy.
+     */
+    function deposit() external payable {
+        Piggy storage myPig = userPiggies[msg.sender];
+        require(!myPig.isBroken, "Piggy is already broken!");
+        
+        myPig.balance += msg.value;
+        emit Deposit(msg.sender, msg.value);
+    }
+
+    /**
+     * @notice "Break" the pig to withdraw funds once the goal or time is reached.
+     */
+    function breakPiggy() external {
+        Piggy storage myPig = userPiggies[msg.sender];
+        require(block.timestamp >= myPig.unlockTime || myPig.balance >= myPig.targetGoal, "Not ready to break yet!");
+        require(!myPig.isBroken, "Already broken");
+
+        uint256 amount = myPig.balance;
+        myPig.balance = 0;
+        myPig.isBroken = true;
+
+        payable(msg.sender).transfer(amount);
+        emit PiggyBroken(msg.sender, amount);
+    }
+}
